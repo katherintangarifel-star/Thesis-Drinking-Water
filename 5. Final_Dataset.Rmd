@@ -1,0 +1,816 @@
+---
+title: "7. Panel CS corr mort trat"
+author: "Katherin"
+date: "2024-04-09"
+output: html_document
+---
+
+```{r}
+remove(list=ls())
+
+#**** Packages
+#install.packages("arrow")
+
+#**** Libraries
+library("arrow")
+library("dplyr")
+library("stringr")
+library("ggplot2")
+library(sf)
+library(tmap)
+library(tidyverse)
+library(readxl)
+library(tmaptools)
+library(viridis)
+library(summarytools)
+library(terra)
+library(haven)
+library(stringr)
+library(spdep)
+library(rgdal)
+library(magrittr)
+library(tmap)
+require(spdyn)
+library(rgeoda)
+library(geodata)
+library(fs)
+require(maptools);require(sp);require(rgdal);
+require(gstat);require(spdep);require(spdyn)
+library(sfdep)
+library(foreign)
+library(splm)
+library(plm)
+library(fastDummies)
+library(RColorBrewer)
+
+```
+
+################################### DATASET TREATMENT & CONTROL
+
+```{r}
+trat <-read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/Acueducto.dta") |> 
+  rename(COD_MPIO=idmun) |> 
+  filter(actividad== "TRATAMIENTO") |> 
+  filter(acueducto == "SI") |> 
+  dplyr::select(fechainicioactividad, fechafinactividad, zonadeprestación, municipioprestación, COD_MPIO, year, dtratamiento) |> 
+  rename(dtratamiento_acu = dtratamiento)
+trat$year <-  as.character(trat$year)
+
+trat$year <-  as.character(trat$year)
+
+fct_count(trat$municipioprestación) 
+
+```
+
+```{r}
+years <- c(2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019)
+
+
+for (x in years) {
+  assign(paste("trat", x, sep = ""), trat |> 
+    filter(year <= x) |> 
+    group_by(COD_MPIO) |> 
+    summarise(dtrat = sum(dtratamiento_acu, na.rm=TRUE)) |> 
+    mutate(year= x))
+  
+}
+  
+  
+```
+
+```{r}
+
+trat_all <- rbind(trat2009, trat2010)
+trat_all <- rbind(trat_all, trat2011)
+trat_all <- rbind(trat_all, trat2012)
+trat_all <- rbind(trat_all, trat2013)
+trat_all <- rbind(trat_all, trat2014)
+trat_all <- rbind(trat_all, trat2015)
+trat_all <- rbind(trat_all, trat2016)
+trat_all <- rbind(trat_all, trat2017)
+trat_all <- rbind(trat_all, trat2018)
+trat_all <- rbind(trat_all, trat2019)
+
+trat_all$year <-  as.character(trat_all$year)
+
+```
+
+```{r}
+trat <- trat |> 
+  filter(year >= 2009 & year<=2019) |> 
+  group_by(year, COD_MPIO) |> 
+  summarise(dummy_treat = max(dtratamiento_acu))
+
+trat_all <- trat_all |> ### Nos dice 
+  arrange(COD_MPIO, year)
+```
+
+```{r}
+
+# TREATMENT PANEL AND OTHER VARIABLES
+trats <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/Panel_trat_municipios_2009-2019V2.dta") |> 
+  rename(COD_MPIO=idmun) 
+
+trats$COD_MPIO <- sprintf("%05d", trats$COD_MPIO)
+trats$COD_MPIO<-as.character(trats$COD_MPIO)
+trats$year<-as.character(trats$year)
+
+
+tratamientos <- left_join(trats, trat_all, by= c("COD_MPIO", "year"))
+
+tratamientos <- tratamientos |> 
+  dplyr::select(-tot_trata) |> 
+  mutate(dtrat = ifelse(is.na(dtrat), 0, dtrat))
+  
+
+```
+
+```{r}
+#Eliminar base que ya no necesitamos 
+
+rm(trat, trat2009, trat2010, trat2011, trat2012, trat2013, trat2014, trat2015, trat2016, trat2017, trat2018, trat2019, trats, trat_all)
+
+```
+
+########################### DATASET MORTALITY
+
+```{r}
+mort <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/Base_Grupos_tipos_Mortalidad.dta")
+
+mort$COD_MPIO<-as.character(mort$COD_MPIO)
+mort$year<-as.character(mort$year)
+
+mortalidad <- mort |> 
+  group_by(year, COD_MPIO) |> 
+  summarise(mort_tot = sum(mort_tot, na.rm=TRUE),
+            mort_sin_homi = sum(mort_sin_homi, na.rm=TRUE),
+            mort_gastro = sum(mort_gastro, na.rm=TRUE),
+            mort_cap1 = sum(mort_cap1, na.rm=TRUE),
+            mort_cap11 = sum(mort_cap11, na.rm=TRUE))
+
+```
+```{r}
+
+mortalidad_infantil <- mort |> 
+  filter(gru_edad == 1) |> 
+  group_by(year, COD_MPIO) |>
+  summarise(mort_tot_inf = sum(mort_tot, na.rm=TRUE),
+            mort_sin_homi_inf = sum(mort_sin_homi, na.rm=TRUE),
+            mort_gastro_inf = sum(mort_gastro, na.rm=TRUE),
+            mort_cap1_inf = sum(mort_cap1, na.rm = TRUE),
+            mort_cap11_inf = sum(mort_cap11, na.rm = TRUE)) 
+
+
+mortalidad_infantil2 <- mort |> 
+  filter(gru_edad == 2) |> 
+  group_by(year, COD_MPIO) |>
+  summarise(mort_tot = sum(mort_tot, na.rm=TRUE),
+            mort_sin_homi = sum(mort_sin_homi, na.rm=TRUE),
+            mort_gastro = sum(mort_gastro, na.rm=TRUE)) |>
+  rename(mort_tot_inf2 = mort_tot,
+         mort_sin_homi_inf2 = mort_sin_homi,
+         mort_gastro_inf2 = mort_gastro)
+
+mortalidad_infantil <- mortalidad_infantil|> 
+  arrange(COD_MPIO, year)
+
+mortalidad_infantil2 <- mortalidad_infantil2|> 
+  arrange(COD_MPIO, year)
+
+#eliminando bases que ya no necesito 
+rm(mort)
+```
+
+################################################## DATASET HEALTH UTILIZATION 
+
+```{r}
+
+parquet_file <- "C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/HU_mpio_sexo_edad"
+```
+
+```{r}
+
+dataset <- open_dataset(parquet_file)
+glimpse(dataset)
+
+```
+
+```{r}
+
+# CHAPTER 09 DIGESTIVE SYSTEM
+
+########################### TOTAL HEALTH UTILIZATION
+
+utilizacion_total <-  dataset |> 
+  filter(year <= 2019) |> 
+  filter(COD_DPTO==5) |>
+  group_by(COD_DPTO, COD_MPIO, year) |> 
+  summarise(u_total = sum(utilization, na.rm=TRUE)) |> 
+  collect()
+
+utilizacion_total$COD_DPTO <- sprintf("%02d", utilizacion_total$COD_DPTO)
+utilizacion_total$COD_MPIO <-paste(utilizacion_total$COD_DPTO, sprintf("%03d", utilizacion_total$COD_MPIO), sep="" )
+
+utilizacion_total$year <-  as.character(utilizacion_total$year)
+
+
+########################## HEALTH UTILIZATION CHAPTER 09 DIGESTIVE SYSTEM
+
+dfg <- dataset |> 
+  filter(grepl("^42|^43|^44|^45|^46|^47|^48|^49|^50|^51|^52|^53|^54|890246|890247|890346|890347|890446|890447", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()
+
+# CODMUN CODDPT
+dfg$COD_DPTO <- sprintf("%02d", dfg$COD_DPTO)
+dfg$COD_DPTO_atencion <- sprintf("%02d", dfg$COD_DPTO_atencion)
+dfg$COD_MPIO <-paste(dfg$COD_DPTO, sprintf("%03d", dfg$COD_MPIO), sep="" )
+dfg$COD_MPIO_atencion <- sprintf("%03d", dfg$COD_MPIO_atencion)
+
+
+utilizacion_gastro <- dfg |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_gastro = sum(utilization, na.rm=TRUE),
+            u_cant_gastro = sum(n(), na.rm=TRUE))
+
+utilizacion_gastro$year <-  as.character(utilizacion_gastro$year) 
+
+
+utilizacion_cap9 <- dfg |> 
+  filter(grepl("^42|^43|^44|^45|^46|^47|^48|^49|^50|^51|^52|^53|^54", COD_CUPS)) |> 
+  filter(year <= 2019) |> 
+   group_by(COD_MPIO, year) |> 
+  summarise(u_cap9 = sum(utilization, na.rm=TRUE))
+
+utilizacion_cap9$year <-  as.character(utilizacion_cap9$year) 
+
+
+############################ HEALTH UTILIZATION ANEMIA
+
+anemia <- dataset |> 
+  filter(grepl("^4143|^45|^9021|^9022|^9070|^912|^9037|^9038|890106|890206|920506", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()
+
+# CODMUN CODDPT
+anemia$COD_DPTO <- sprintf("%02d", anemia$COD_DPTO)
+anemia$COD_DPTO_atencion <- sprintf("%02d", anemia$COD_DPTO_atencion)
+anemia$COD_MPIO <-paste(anemia$COD_DPTO, sprintf("%03d", anemia$COD_MPIO), sep="" )
+anemia$COD_MPIO_atencion <- sprintf("%03d", anemia$COD_MPIO_atencion)
+
+utilizacion_anemia <- anemia |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_anemia = sum(utilization, na.rm=TRUE))
+
+utilizacion_anemia$year <-  as.character(utilizacion_anemia$year)
+
+############################ HEALTH UTILIZATION HEPATITIS A 
+
+hepatitis <- dataset |> 
+  filter(grepl("^8704|^8813|^8822|^8834|^9022|^9062|^9038|^9021|^9063|^9064|^9068|^9070|993502|906218|906219|993521", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()
+
+# CODMUN CODDPT
+hepatitis$COD_DPTO <- sprintf("%02d", hepatitis$COD_DPTO)
+hepatitis$COD_DPTO_atencion <- sprintf("%02d", hepatitis$COD_DPTO_atencion)
+hepatitis$COD_MPIO <-paste(hepatitis$COD_DPTO, sprintf("%03d", hepatitis$COD_MPIO), sep="" )
+hepatitis$COD_MPIO_atencion <- sprintf("%03d", hepatitis$COD_MPIO_atencion)
+
+utilizacion_hepatitis <- hepatitis |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_hepatitis = sum(utilization, na.rm=TRUE))
+
+utilizacion_hepatitis$year <-  as.character(utilizacion_hepatitis$year)
+
+```
+
+```{r}
+
+rm(dfg, anemia, hepatitis)
+
+```
+
+
+```{r}
+
+############################# SALMONELLA
+
+salmonella <- dataset |> 
+  filter(grepl("^9022|^9021|^9038|^45|^8711|^8720|^8793|^8794|^8812|^8813|^9011|^9012|^9070|^9071|992102|902045|902049|906913|906914|906915|890246|890247|890346|890347|890446|890447", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()
+
+
+salmonella$COD_DPTO <- sprintf("%02d", salmonella$COD_DPTO)
+salmonella$COD_DPTO_atencion <- sprintf("%02d", salmonella$COD_DPTO_atencion)
+salmonella$COD_MPIO <-paste(salmonella$COD_DPTO, sprintf("%03d", salmonella$COD_MPIO), sep="" )
+salmonella$COD_MPIO_atencion <- sprintf("%03d", salmonella$COD_MPIO_atencion)
+
+utilizacion_salmonella <- salmonella |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_salmonella = sum(utilization, na.rm=TRUE))
+utilizacion_salmonella$year <-  as.character(utilizacion_salmonella$year)
+
+########################## ECOLI
+
+ecoli <- dataset |> 
+  filter(grepl("^9022|^9921|^9011|^9038|^8711|^9071|^4523|^9070|^9012|^9062|^8812|^8813|^9036|890246|890247|890346|890347|890446|890447", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()  
+
+ecoli$COD_DPTO <- sprintf("%02d", ecoli$COD_DPTO)
+ecoli$COD_DPTO_atencion <- sprintf("%02d", ecoli$COD_DPTO_atencion)
+ecoli$COD_MPIO <-paste(ecoli$COD_DPTO, sprintf("%03d", ecoli$COD_MPIO), sep="" )
+ecoli$COD_MPIO_atencion <- sprintf("%03d", ecoli$COD_MPIO_atencion)
+
+utilizacion_ecoli <- ecoli |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_ecoli = sum(utilization, na.rm=TRUE))
+utilizacion_ecoli$year <-  as.character(utilizacion_ecoli$year)
+
+
+####################### SHIGELLA 
+
+shigella <- dataset |> 
+  filter(grepl("^9022|^9038|^8813|^9071|902045|902049", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect() 
+
+shigella$COD_DPTO <- sprintf("%02d", shigella$COD_DPTO)
+shigella$COD_DPTO_atencion <- sprintf("%02d", shigella$COD_DPTO_atencion)
+shigella$COD_MPIO <-paste(shigella$COD_DPTO, sprintf("%03d", shigella$COD_MPIO), sep="" )
+shigella$COD_MPIO_atencion <- sprintf("%03d", shigella$COD_MPIO_atencion)
+
+utilizacion_shigella <- shigella |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_shigella = sum(utilization, na.rm=TRUE))
+utilizacion_shigella$year <-  as.character(utilizacion_shigella$year)
+
+######################### DIARREA
+
+diarrea <- dataset |> 
+  filter(grepl("^9022|^9070|^9071|^9038|^451|^4523|^4524|^4525|^8813|^9011|906913|906914|^8711|^9034|^9062|902045|902049|^8720|^8794|^9012|^9013|^9036|^9923|890246|890247|890346|890347|890446|890447|903439|903426", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()  
+
+diarrea$COD_DPTO <- sprintf("%02d", diarrea$COD_DPTO)
+diarrea$COD_DPTO_atencion <- sprintf("%02d", diarrea$COD_DPTO_atencion)
+diarrea$COD_MPIO <-paste(diarrea$COD_DPTO, sprintf("%03d", diarrea$COD_MPIO), sep="" )
+diarrea$COD_MPIO_atencion <- sprintf("%03d", diarrea$COD_MPIO_atencion)
+
+utilizacion_diarrea <- diarrea |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_diarrea = sum(utilization, na.rm=TRUE))
+utilizacion_diarrea$year <-  as.character(utilizacion_diarrea$year)
+
+############## DYSENTERY
+
+disenteria <- dataset |> 
+  filter(grepl("^9070|^9071|^9022|^9038|906913|906914|902045|902049|^9011|^9012|881302|871121|890246|890247|890346|890347|890446|890447", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()  
+
+disenteria$COD_DPTO <- sprintf("%02d", disenteria$COD_DPTO)
+disenteria$COD_DPTO_atencion <- sprintf("%02d", disenteria$COD_DPTO_atencion)
+disenteria$COD_MPIO <-paste(disenteria$COD_DPTO, sprintf("%03d", disenteria$COD_MPIO), sep="" )
+disenteria$COD_MPIO_atencion <- sprintf("%03d", disenteria$COD_MPIO_atencion)
+
+utilizacion_disenteria <- disenteria |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_disenteria = sum(utilization, na.rm=TRUE))
+utilizacion_disenteria$year <-  as.character(utilizacion_disenteria$year)
+
+############### TYPHOID FEVER 
+
+fietifoidea <- dataset |> 
+  filter(grepl("^9038|^8711|890254|^9394|^9394|^9022|^9069|902045|902049|^9071|^9060|^9062|^9070|993501|993504|993510|993512|^9931", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()  
+
+fietifoidea$COD_DPTO <- sprintf("%02d", fietifoidea$COD_DPTO)
+fietifoidea$COD_DPTO_atencion <- sprintf("%02d", fietifoidea$COD_DPTO_atencion)
+fietifoidea$COD_MPIO <-paste(fietifoidea$COD_DPTO, sprintf("%03d", fietifoidea$COD_MPIO), sep="" )
+fietifoidea$COD_MPIO_atencion <- sprintf("%03d", fietifoidea$COD_MPIO_atencion)
+
+utilizacion_fietifoidea <- fietifoidea |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_fietifoidea = sum(utilization, na.rm=TRUE))
+utilizacion_fietifoidea$year <-  as.character(utilizacion_fietifoidea$year)
+
+############## MOSQUITO 
+
+mosquitos <- dataset |> 
+  filter(grepl("^9022|^9038|^9062|^9020|907002|907004|^9071|^9069|871111|871121|871181|^8813|^9011|^9013|^9394|^9063|^9012|^9036|^9110|912001|912002|912003|912005|906001|906002|906012|906029|906030|906035|906039|903110|903111|^9061|^9111|^8812|^9935|^9931", COD_CUPS)) |> 
+  filter(COD_DPTO==5) |> 
+  collect()  
+
+
+mosquitos$COD_DPTO <- sprintf("%02d", mosquitos$COD_DPTO)
+mosquitos$COD_DPTO_atencion <- sprintf("%02d", mosquitos$COD_DPTO_atencion)
+mosquitos$COD_MPIO <-paste(mosquitos$COD_DPTO, sprintf("%03d", mosquitos$COD_MPIO), sep="" )
+mosquitos$COD_MPIO_atencion <- sprintf("%03d", mosquitos$COD_MPIO_atencion)
+
+utilizacion_mosquitos <- mosquitos |> 
+  filter(year <= 2019) |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(u_mosquitos = sum(utilization, na.rm=TRUE))
+utilizacion_mosquitos$year <-  as.character(utilizacion_mosquitos$year)
+
+
+
+rm( salmonella, shigella, ecoli, diarrea, disenteria, fietifoidea, mosquitos)
+```
+
+
+
+######################################## RIPS 
+
+```{r}
+consulripsprueba <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_consultas_mun_edad_2009-2022.dta") |> 
+ dplyr::select(-starts_with("consultas_valor"))
+
+consulta_rips <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_consultas_mun_edad_2009-2022.dta") |> 
+  dplyr::select(-starts_with("consultas_valor"))
+col_consultas <- c("consultas_tot", "consultas_infecinstesti", "consultas_cap1", "consultas_cap11", "consultas_desnu", "consultas_anemia", "consultas_mosquitos", "consultas_hepat", "consultas_causa_ext", "consultas_codA079", "consultas_codK529", "consultas_codA060", "consultas_codA070", "consultas_codA040", "consultas_codA041", "consultas_codA042", "consultas_codA043", "consultas_codA044", "consultas_codB962", "consultas_colera", "consultas_cod2A00", "consultas_cod2A01", "consultas_cod2A02", "consultas_cod2A03", "consultas_cod2A80", "consultas_codA045", "consultas_cod2A75", "consultas_cod2A09", "consultas_cod2T56", "consultas_cod2T57", "consultas_codT560" )
+consulta_rips <- consulta_rips|> 
+  group_by(idmun, year) |> 
+  summarise(across(all_of(col_consultas), ~sum(.x, na.rm = TRUE))) |> 
+    rename(consultas_salmonella =  consultas_cod2A02) |> 
+    mutate(consultas_ecoli = consultas_codA040 + consultas_codA041 + consultas_codA042 + consultas_codA043 + consultas_codA044 + consultas_codB962) |>
+    mutate(consultas_diarrea = consultas_codA079 + consultas_codK529 + consultas_cod2A09  ) |> 
+    mutate(consultas_disenteria = consultas_codA070 + consultas_codA060 ) |> 
+    rename(consultas_colera2 = consultas_cod2A00) |> 
+    rename(consultas_fietifoidea = consultas_cod2A01) |> 
+    rename(consultas_shigella = consultas_cod2A03 ) |> 
+    rename(consultas_polio = consultas_cod2A80 ) |> 
+    rename(consultas_campylobacter = consultas_codA045) |> 
+    rename(consultas_tifus = consultas_cod2A75) |> 
+    rename(consultas_EDA = consultas_cod2A09) |> 
+    mutate(consultas_metalestox = consultas_cod2T56 + consultas_cod2T57+ consultas_codT560 ) |> 
+  rename(COD_MPIO = idmun) 
+consulta_rips$year <-  as.character(consulta_rips$year)
+
+
+
+
+proced_rips <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_procedimientos_mun_edad_2009-2022.dta") |> 
+  dplyr::select(-starts_with("procedimientos_valor"))
+col_proced <- c("procedimientos_tot", "procedimientos_infecinstesti", "procedimientos_cap1", "procedimientos_cap11", "procedimientos_desnu", "procedimientos_anemia", "procedimientos_mosquitos", "procedimientos_hepat", "procedimientos_colera", "procedimientos_cod2A00", "procedimientos_cod2A01", "procedimientos_cod2A02", "procedimientos_cod2A03", "procedimientos_codA040", "procedimientos_codA041", "procedimientos_codA042", "procedimientos_codA043", "procedimientos_codA044", "procedimientos_codB962", "procedimientos_codA079", "procedimientos_codK529", "procedimientos_codA060", "procedimientos_codA070", "procedimientos_cod2A80", "procedimientos_codA045", "procedimientos_cod2A75", "procedimientos_cod2A09", "procedimientos_cod2T56", "procedimientos_cod2T57", "procedimientos_codT560" )
+  proced_rips <- proced_rips |> 
+  group_by(idmun, year) |> 
+  summarise(across(all_of(col_proced), ~sum(.x, na.rm = TRUE))) |> 
+  rename(procedimientos_colera2 = procedimientos_cod2A00) |> 
+  rename(procedimientos_fietifoidea = procedimientos_cod2A01) |> 
+  rename(procedimientos_salmonella = procedimientos_cod2A02 ) |> 
+  rename(procedimientos_shigella = procedimientos_cod2A03 ) |> 
+  mutate(procedimientos_ecoli = procedimientos_codA040 + procedimientos_codA041 + procedimientos_codA042 + procedimientos_codA043 + procedimientos_codA044 + procedimientos_codB962 ) |> 
+  mutate(procedimientos_disenteria = procedimientos_codA060 + procedimientos_codA070 ) |> 
+  mutate(procedimientos_diarrea = procedimientos_codA079 + procedimientos_codK529 + procedimientos_cod2A09) |> 
+  rename(procedimientos_polio =  procedimientos_cod2A80) |> 
+  rename(procedimientos_campylobacter = procedimientos_codA045) |> 
+  rename(procedimientos_tifus = procedimientos_cod2A75) |> 
+  rename(procedimientos_EDA = procedimientos_cod2A09) |> 
+  mutate(procedimientos_metalestox = procedimientos_cod2T56 + procedimientos_cod2T57 + procedimientos_codT560 ) |>  
+  rename(COD_MPIO = idmun) 
+proced_rips$year <-  as.character(proced_rips$year)
+
+
+
+urge_rips <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_urgencias_mun_edad_2009-2022.dta") |>  
+  dplyr::select(-starts_with("procedimientos_valor"))
+col_urgencias<- c("urgencias_tot", "urgencias_infecinstesti", "urgencias_cap1", "urgencias_cap11", "urgencias_desnu", "urgencias_anemia", "urgencias_mosquitos", "urgencias_hepat", "urgencias_causa_ext", "urgencias_colera", "urgencias_cod2A00", "urgencias_cod2A01" , "urgencias_cod2A02", "urgencias_cod2A03", "urgencias_codA040", "urgencias_codA041", "urgencias_codA042", "urgencias_codA043", "urgencias_codA044", "urgencias_codB962", "urgencias_codA060", "urgencias_codA070", "urgencias_codA079", "urgencias_codK529", "urgencias_cod2A80", "urgencias_codA045", "urgencias_cod2A75", "urgencias_cod2A09", "urgencias_cod2T56" , "urgencias_cod2T57", "urgencias_codT560")
+urge_rips <- urge_rips |> 
+  group_by(idmun,year) |> 
+  summarise(across(all_of(col_urgencias), ~ sum(.x, na.rm = TRUE))) |> 
+  rename(urgencias_colera2 = urgencias_cod2A00) |> 
+  rename(urgencias_fietifoidea = urgencias_cod2A01 ) |> 
+  rename(urgencias_salmonella = urgencias_cod2A02) |> 
+  rename(urgencias_shigella = urgencias_cod2A03) |> 
+  mutate(urgencias_ecoli = urgencias_codA040 + urgencias_codA041 + urgencias_codA042 + urgencias_codA043 + urgencias_codA044 + urgencias_codB962) |> 
+  mutate(urgencias_disenteria = urgencias_codA060 + urgencias_codA070) |> 
+  mutate(urgencias_diarrea = urgencias_codA079 + urgencias_codK529+ urgencias_cod2A09) |> 
+  rename(urgencias_polio = urgencias_cod2A80) |> 
+  rename(urgencias_campylobacter = urgencias_codA045) |> 
+  rename(urgencias_tifus = urgencias_cod2A75) |> 
+  rename(urgencias_EDA = urgencias_cod2A09) |> 
+  mutate(urgencias_metalestox = urgencias_cod2T56 + urgencias_cod2T57 + urgencias_codT560) |> 
+  rename(COD_MPIO = idmun) 
+urge_rips$year <-  as.character(urge_rips$year)
+
+
+```
+
+
+```{r}
+
+consulta_rips_inf1 <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_consultas_mun_edad_2009-2022.dta") |> 
+  filter(gru_edad == 1) |> 
+  group_by(idmun, year) |> 
+  summarise( consultas_totinf1 = sum(consultas_tot, na.rm=TRUE),
+            consultas_infecinstestiinf1 = sum(consultas_infecinstesti, na.rm=TRUE),
+            consultas_cap1inf1 = sum(consultas_cap1, na.rm = TRUE),
+            consultas_cap11inf1 = sum(consultas_cap11, na.rm = TRUE),
+            consultas_desnuinf1 = sum(consultas_desnu, na.rm = TRUE),
+            consultas_mosquitosinf1 = sum(consultas_mosquitos, na.rm = TRUE),
+            consultas_hepatinf1 = sum(consultas_hepat, na.rm = TRUE),
+            consultas_anemiainf1 = sum(consultas_anemia, na.rm = TRUE),
+            consultas_causa_extinf1 = sum(consultas_causa_ext, na.rm = TRUE)) |> 
+  rename(COD_MPIO = idmun) 
+
+consulta_rips_inf1$year <-  as.character(consulta_rips_inf1$year)
+  
+consulta_rips_inf2 <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_consultas_mun_edad_2009-2022.dta") |> 
+  filter(gru_edad == 2) |> 
+  group_by(idmun, year) |> 
+  summarise( consultas_totinf2 = sum(consultas_tot, na.rm=TRUE),
+            consultas_infecinstestiinf2 = sum(consultas_infecinstesti, na.rm=TRUE),
+            consultas_cap1inf2 = sum(consultas_cap1, na.rm = TRUE),
+            consultas_cap11inf2 = sum(consultas_cap11, na.rm = TRUE),
+            consultas_desnuinf2 = sum(consultas_desnu, na.rm = TRUE),
+            consultas_mosquitosinf2 = sum(consultas_mosquitos, na.rm = TRUE),
+            consultas_hepatinf2 = sum(consultas_hepat, na.rm = TRUE),
+            consultas_anemiainf2 = sum(consultas_anemia, na.rm = TRUE),
+            consultas_causa_extinf2 = sum(consultas_causa_ext, na.rm = TRUE)) |> 
+  rename(COD_MPIO = idmun) 
+
+consulta_rips_inf2$year <-  as.character(consulta_rips_inf2$year)
+
+
+proced_rips_inf1 <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_procedimientos_mun_edad_2009-2022.dta") |> 
+  filter(gru_edad == 1) |> 
+  group_by(idmun, year) |> 
+  summarise( procedimientos_totinf1 = sum(procedimientos_tot, na.rm=TRUE),
+            procedimientos_infecinstestiinf1 = sum(procedimientos_infecinstesti, na.rm=TRUE),
+            procedimientos_cap1inf1 = sum(procedimientos_cap1, na.rm = TRUE),
+            procedimientos_cap11inf1 = sum(procedimientos_cap11, na.rm = TRUE),
+            procedimientos_desnuinf1 = sum(procedimientos_desnu, na.rm = TRUE),
+            procedimientos_hepatinf1 = sum(procedimientos_hepat, na.rm = TRUE),
+            procedimientos_mosquitosinf1 = sum(procedimientos_mosquitos, na.rm = TRUE),
+            procedimientos_anemiainf1 = sum(procedimientos_anemia, na.rm = TRUE)) |> 
+  rename(COD_MPIO = idmun) 
+
+proced_rips_inf1$year <-  as.character(proced_rips_inf1$year)
+
+proced_rips_inf2 <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_procedimientos_mun_edad_2009-2022.dta") |> 
+  filter(gru_edad == 2) |> 
+  group_by(idmun, year) |> 
+  summarise( procedimientos_totinf2 = sum(procedimientos_tot, na.rm=TRUE),
+            procedimientos_infecinstestiinf2 = sum(procedimientos_infecinstesti, na.rm=TRUE),
+            procedimientos_cap1inf2 = sum(procedimientos_cap1, na.rm = TRUE),
+            procedimientos_cap11inf2 = sum(procedimientos_cap11, na.rm = TRUE),
+            procedimientos_desnuinf2 = sum(procedimientos_desnu, na.rm = TRUE),
+            procedimientos_hepatinf2 = sum(procedimientos_hepat, na.rm = TRUE),
+            procedimientos_mosquitosinf2 = sum(procedimientos_mosquitos, na.rm = TRUE),
+            procedimientos_anemiainf2 = sum(procedimientos_anemia, na.rm = TRUE)) |> 
+  rename(COD_MPIO = idmun) 
+
+proced_rips_inf2$year <-  as.character(proced_rips_inf2$year)
+
+
+urge_rips_inf1 <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_urgencias_mun_edad_2009-2022.dta") |> 
+  filter(gru_edad == 1) |> 
+  group_by(idmun, year) |> 
+  summarise( urgencias_totinf1 = sum(urgencias_tot, na.rm=TRUE),
+            urgencias_infecinstestiinf1 = sum(urgencias_infecinstesti, na.rm=TRUE), 
+            urgencias_cap1inf1 = sum(urgencias_cap1, na.rm = TRUE),
+            urgencias_cap11inf1 = sum(urgencias_cap11, na.rm = TRUE),
+            urgencias_desnuinf1 = sum(urgencias_desnu, na.rm = TRUE),
+            urgencias_mosquitosinf1 = sum(urgencias_mosquitos, na.rm = TRUE),
+            urgencias_hepatinf1 = sum(urgencias_hepat, na.rm = TRUE),
+            urgencias_anemiainf1 = sum(urgencias_anemia, na.rm = TRUE),
+            urgencias_causa_extinf1 = sum(urgencias_causa_ext, na.rm = TRUE)) |> 
+  rename(COD_MPIO = idmun) 
+
+urge_rips_inf1$year <-  as.character(urge_rips_inf1$year)
+
+
+urge_rips_inf2 <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/RIPSAggregatedData/RIPS_urgencias_mun_edad_2009-2022.dta") |> 
+  filter(gru_edad == 2) |> 
+  group_by(idmun, year) |> 
+  summarise( urgencias_totinf2 = sum(urgencias_tot, na.rm=TRUE),
+            urgencias_infecinstestiinf2 = sum(urgencias_infecinstesti, na.rm=TRUE), 
+            urgencias_cap1inf2 = sum(urgencias_cap1, na.rm = TRUE),
+            urgencias_cap11inf2 = sum(urgencias_cap11, na.rm = TRUE),
+            urgencias_desnuinf2 = sum(urgencias_desnu, na.rm = TRUE),
+            urgencias_mosquitosinf2 = sum(urgencias_mosquitos, na.rm = TRUE),
+            urgencias_hepatinf2 = sum(urgencias_hepat, na.rm = TRUE),
+            urgencias_anemiainf2 = sum(urgencias_anemia, na.rm = TRUE),
+            urgencias_causa_extinf2 = sum(urgencias_causa_ext, na.rm = TRUE)) |> 
+  rename(COD_MPIO = idmun) 
+
+urge_rips_inf2$year <-  as.character(urge_rips_inf2$year)
+
+```
+
+
+
+########################### ANTIOQUIA'S MAPS
+
+```{r}
+
+#### merge Antioquia Map
+
+# Cargando mapa
+ant <- st_read("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Shapes/ESE_Capacidad_Instalada/ESE_Capacidad_Instalada.shp") |> 
+  subset( select = c(-COD_ZONA,-COD_SUBREG, -REGION, -TERRIT_CAR)) 
+
+```
+
+######################### NATIONAL POPULATION AND HOUSING CENSUS
+
+```{r}
+cnpv <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/Censo_Grupos.dta") |> 
+  rename(COD_MPIO=MPIO)
+
+censo <- cnpv |> 
+  group_by(COD_MPIO, year) |> 
+  summarise(poblacion = sum(gru_edad, na.rm=TRUE))  ## censo total agrupado por a;o y mpio
+
+```
+
+
+```{r}
+censo_inf <- cnpv |> 
+  filter(grupo == "1") |> 
+  rename(poblacion_inf = gru_edad) |> 
+  dplyr::select(-"grupo", -"DPMP")
+
+
+censo_inf2 <- cnpv |> 
+  filter(grupo == "2") |> 
+  rename(poblacion_inf2 = gru_edad) |> 
+  dplyr::select(-"grupo", -"DPMP")
+
+rm(cnpv)
+```
+
+###################################### FINAL PANEL
+
+```{r}
+
+df_hu <- left_join(tratamientos, utilizacion_total, by= c("COD_MPIO", "year")) 
+df_hu$u_total <- if_else(is.na(df_hu$u_total), 0, df_hu$u_total )
+
+df_hu <- left_join(df_hu, utilizacion_gastro, by= c("COD_MPIO", "year")) 
+df_hu$u_gastro <- if_else(is.na(df_hu$u_gastro), 0, df_hu$u_gastro )
+df_hu$u_cant_gastro <- if_else(is.na(df_hu$u_cant_gastro), 0, df_hu$u_cant_gastro )
+
+df_hu <- left_join(df_hu, utilizacion_cap9, by= c("COD_MPIO", "year"))
+df_hu$u_cap9 <- if_else(is.na(df_hu$u_cap9),0, df_hu$u_cap9)
+
+df_hu <- left_join(df_hu, utilizacion_anemia, by= c("COD_MPIO", "year")) 
+df_hu$u_anemia <- if_else(is.na(df_hu$u_anemia), 0, df_hu$u_anemia )
+
+df_hu <- left_join(df_hu, utilizacion_hepatitis, by= c("COD_MPIO", "year")) 
+df_hu$u_hepatitis <- if_else(is.na(df_hu$u_hepatitis), 0, df_hu$u_hepatitis )
+
+df_hu <- left_join(df_hu, utilizacion_salmonella, by= c("COD_MPIO", "year")) 
+df_hu$u_salmonella <- if_else(is.na(df_hu$u_salmonella), 0, df_hu$u_salmonella )
+
+df_hu <- left_join(df_hu, utilizacion_ecoli, by= c("COD_MPIO", "year")) 
+df_hu$u_ecoli <- if_else(is.na(df_hu$u_ecoli), 0, df_hu$u_ecoli )
+
+df_hu <- left_join(df_hu, utilizacion_diarrea, by= c("COD_MPIO", "year")) 
+df_hu$u_diarrea <- if_else(is.na(df_hu$u_diarrea), 0, df_hu$u_diarrea )
+
+df_hu <- left_join(df_hu, utilizacion_disenteria, by= c("COD_MPIO", "year")) 
+df_hu$u_disenteria <- if_else(is.na(df_hu$u_disenteria), 0, df_hu$u_disenteria )
+
+df_hu <- left_join(df_hu, utilizacion_fietifoidea, by= c("COD_MPIO", "year")) 
+df_hu$u_fietifoidea <- if_else(is.na(df_hu$u_fietifoidea), 0, df_hu$u_fietifoidea)
+
+df_hu <- left_join(df_hu, utilizacion_shigella, by= c("COD_MPIO", "year"))
+df_hu$u_shiegella <- if_else(is.na(df_hu$u_shigella), 0, df_hu$u_shigella)
+
+df_hu <- left_join(df_hu, utilizacion_mosquitos, by= c("COD_MPIO", "year")) 
+df_hu$u_mosquitos <- if_else(is.na(df_hu$u_mosquitos), 0, df_hu$u_mosquitos)
+
+df_hu <- left_join(df_hu, mortalidad, by= c("COD_MPIO", "year")) 
+df_hu$mort_gastro <- if_else(is.na(df_hu$mort_gastro), 0, df_hu$mort_gastro)
+df_hu$mort_cap1 <- if_else(is.na(df_hu$mort_cap1), 0, df_hu$mort_cap1)
+df_hu$mort_cap11 <- if_else(is.na(df_hu$mort_cap11), 0, df_hu$mort_cap11)
+
+df_hu <- left_join(df_hu, mortalidad_infantil, by= c("COD_MPIO", "year"))
+df_hu$mort_gastro_inf <- if_else(is.na(df_hu$mort_gastro_inf), 0, df_hu$mort_gastro_inf )
+
+df_hu <- left_join(df_hu, mortalidad_infantil2, by= c("COD_MPIO", "year"))
+
+df_hu <- left_join(df_hu, censo, by= c("COD_MPIO", "year")) 
+
+df_hu <- left_join(df_hu, censo_inf, by= c("COD_MPIO", "year")) 
+
+df_hu <- left_join(df_hu, censo_inf2, by= c("COD_MPIO", "year"))
+
+df_hu <- left_join(df_hu, ant, by= c("COD_MPIO")) |> 
+  dplyr::select(-MPIO_NOMBR, -OBJECTID, -Shape__Are, -Shape__Len, -geometry)
+  
+
+df_hu <- left_join(df_hu, consulta_rips, by = c("COD_MPIO", "year"))
+df_hu$consultas_tot <- if_else(is.na(df_hu$consultas_tot), 0, df_hu$consultas_tot )
+
+df_hu <- left_join(df_hu, proced_rips, by = c("COD_MPIO", "year"))
+df_hu$procedimientos_tot <- if_else(is.na(df_hu$procedimientos_tot), 0, df_hu$procedimientos_tot )
+
+df_hu <- left_join(df_hu, urge_rips, by = c("COD_MPIO", "year"))
+df_hu$urgencias_tot <- if_else(is.na(df_hu$urgencias_tot), 0, df_hu$urgencias_tot )
+  
+df_hu <- df_hu |> 
+  mutate(rips_tot = consultas_tot + procedimientos_tot + urgencias_tot) |> 
+  mutate(rips_cap11 = consultas_cap11 + procedimientos_cap11 + urgencias_cap11) |> 
+  mutate(rips_infecinstesti = consultas_infecinstesti + procedimientos_infecinstesti + urgencias_infecinstesti) |> 
+  mutate(rips_anemia = consultas_anemia + procedimientos_anemia + urgencias_anemia) |> 
+  mutate(rips_hepat = consultas_hepat + procedimientos_hepat + urgencias_hepat) |> 
+  mutate(rips_colera = consultas_colera + procedimientos_colera + urgencias_colera) |> 
+  mutate(rips_fietifoidea = consultas_fietifoidea + procedimientos_fietifoidea + urgencias_fietifoidea) |> 
+  mutate(rips_salmonella = consultas_salmonella + procedimientos_salmonella + urgencias_salmonella) |> 
+  mutate(rips_shigella = consultas_shigella + procedimientos_shigella + urgencias_shigella) |> 
+  mutate(rips_ecoli = consultas_ecoli + procedimientos_ecoli + urgencias_ecoli) |> 
+  mutate(rips_disenteria =  consultas_disenteria + procedimientos_disenteria + urgencias_disenteria) |> 
+  mutate(rips_diarrea =  consultas_diarrea + procedimientos_diarrea + urgencias_diarrea) |> 
+  mutate(rips_polio = consultas_polio + procedimientos_polio + urgencias_polio) |> 
+  mutate(rips_mosquitos = consultas_mosquitos + procedimientos_mosquitos + urgencias_mosquitos) |> 
+  mutate(rips_campylobacter = consultas_campylobacter + procedimientos_campylobacter + urgencias_campylobacter) |> 
+  mutate(rips_tifus = consultas_tifus + procedimientos_tifus + urgencias_tifus) |> 
+  mutate(rips_EDA = consultas_EDA + procedimientos_EDA + urgencias_EDA) |> 
+  mutate(rips_metalestox = consultas_metalestox + procedimientos_metalestox + urgencias_metalestox)
+
+df_hu <- left_join(df_hu, consulta_rips_inf1, by = c("COD_MPIO", "year")) 
+df_hu$consultas_totinf1 <- if_else(is.na(df_hu$consultas_totinf1), 0, df_hu$consultas_totinf1 )
+
+df_hu <- left_join(df_hu, proced_rips_inf1, by = c("COD_MPIO", "year"))
+df_hu$procedimientos_totinf1 <- if_else(is.na(df_hu$procedimientos_totinf1), 0, df_hu$procedimientos_totinf1 )
+
+df_hu <- left_join(df_hu, urge_rips_inf1, by = c("COD_MPIO", "year"))
+df_hu$urgencias_totinf1 <- if_else(is.na(df_hu$urgencias_totinf1), 0, df_hu$urgencias_totinf1 )
+
+df_hu <- left_join(df_hu, consulta_rips_inf2, by = c("COD_MPIO", "year")) 
+
+df_hu <- left_join(df_hu, proced_rips_inf2, by = c("COD_MPIO", "year"))
+
+df_hu <- left_join(df_hu, urge_rips_inf2, by = c("COD_MPIO", "year"))
+
+df_hu <- left_join(df_hu, votantes, by = c("COD_MPIO"))
+
+for (x in c( "total", "gastro", "cap9", "anemia", "hepatitis", "salmonella", "ecoli", "diarrea", "disenteria", "fietifoidea", "shigella", "mosquitos")) {
+  df_hu <- df_hu |> 
+    mutate(!!paste0("utilizacion_",x, "_pc") := !!sym(paste0("u_", x)) / poblacion)
+}
+
+df_hu <- df_hu |> 
+  mutate(mortalidad_pc = mort_tot/poblacion * 10000) 
+
+df_hu <- df_hu |> 
+  mutate(mort_inf_pc = mort_tot_inf/poblacion_inf * 10000) |> 
+  mutate(mort_cap11_infpc = mort_cap11_inf/poblacion_inf *10000)
+
+df_hu <- df_hu |> 
+  mutate(mort_inf2_pc = mort_tot_inf2/poblacion_inf2 * 10000)
+
+
+
+for (x in c( "gastro", "cap1", "cap11")) {
+  df_hu <- df_hu |> 
+    mutate(!!paste0("mort_",x, "_pc") := !!sym(paste0("mort_", x)) / poblacion*10000)
+}
+
+df_hu <- df_hu |> 
+  mutate(consultas_totpc = consultas_tot/poblacion)
+
+df_hu <- df_hu |> 
+  mutate(procedimientos_totpc = procedimientos_tot/poblacion)
+
+df_hu <- df_hu |> 
+  mutate(urgencias_totpc = urgencias_tot/poblacion)
+
+for (x in c("tot")) {
+  
+  df_hu <- df_hu |> 
+    mutate(!!paste0("rips_",x, "_pc") := !!sym(paste0("rips_", x)) / poblacion*10000)
+  
+}
+
+
+for (x in c("cap11", "infecinstesti" , "anemia", "hepat", "colera", "fietifoidea", "salmonella", "shigella", "ecoli" , "disenteria", "diarrea", "polio", "mosquitos", "campylobacter", "tifus" , "EDA")) {
+  
+  df_hu <- df_hu |> 
+    mutate(!!paste0("rips_",x, "_pc") := !!sym(paste0("rips_", x)) / poblacion*10000)
+  
+}
+
+write_dta(df_hu, "C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/Base_utilizacionCantidad.dta")
+
+df_hu <- left_join(df_hu, ant, by = "COD_MPIO")
+
+
+```
+

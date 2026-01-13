@@ -1,0 +1,415 @@
+---
+title: "Maps Health Project"
+author: "Katherin"
+date: "2026-01-12"
+output: html_document
+---
+
+
+```{r}
+remove(list=ls())
+
+#**** Packages
+#install.packages("arrow")
+
+#**** Libraries
+library("arrow")
+library("dplyr")
+library("stringr")
+library("ggplot2")
+library(sf)
+library(tmap)
+library(tidyverse)
+library(readxl)
+library(tmaptools)
+library(viridis)
+library(summarytools)
+library(terra)
+library(haven)
+library(stringr)
+library(spdep)
+library(rgdal)
+library(magrittr)
+library(tmap)
+require(spdyn)
+library(rgeoda)
+library(geodata)
+library(fs)
+require(maptools);require(sp);require(rgdal);
+require(gstat);require(spdep);require(spdyn)
+library(sfdep)
+library(foreign)
+library(splm)
+library(plm)
+library(fastDummies)
+library(RColorBrewer)
+
+```
+
+#################### MAPS ########################################
+
+######## MORTALITY 
+
+```{r}
+
+df_hu <- read_dta("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Data/Base_utilizacionCantidad.dta")
+df_hu <- left_join(df_hu, ant, by = "COD_MPIO")
+
+mortgoup2009 <- df_hu |> 
+  filter(year == 2009) |> 
+  dplyr::select(COD_MPIO, mort_cap11_pc, poblacion, MPIO_NOMBR, Shape__Are, Shape__Len, geometry ) 
+
+
+
+ggplot(mortgoup2009) + 
+  geom_sf(aes(fill = mort_cap11_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu", limits = c(0, 6.8)) +
+  labs(fill = "2009",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/mortalidad_cap11_pordieznmil2009.png", width = 10, height = 7)
+
+
+mortgoup2019 <- df_hu |> 
+  filter(year == 2019) |> 
+  dplyr::select(COD_MPIO, mort_cap11_pc, poblacion, MPIO_NOMBR, Shape__Are, Shape__Len, geometry ) 
+
+
+ggplot(mortgoup2019) + 
+  geom_sf(aes(fill = mort_cap11_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu", limits = c(0, 6.8)) +
+  labs(fill = "2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/mortalidad_cap11_pordiezmil2019.png", width = 10, height = 7)
+
+
+```
+
+
+######## HEALTH CARE
+
+```{r}
+
+rips2009 <- df_hu |> 
+  filter(year == 2009) |> 
+  dplyr::select(COD_MPIO, rips_tot, rips_cap11, poblacion, MPIO_NOMBR, Shape__Are, Shape__Len, geometry) |> 
+  mutate(rips_cap11pc = rips_cap11/poblacion) 
+
+
+ggplot(rips2009) + 
+  geom_sf(aes(fill = rips_cap11pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu", limits = c(0, 2.7)) +
+  labs(fill = "2009",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/rips_cap11_pc2009.png", width = 10, height = 7)
+
+
+rips2019 <- df_hu |> 
+  filter(year == 2019) |> 
+  dplyr::select(COD_MPIO, rips_tot, rips_cap11, poblacion, rips_tot_pc, rips_cap11_pc, MPIO_NOMBR, Shape__Are, Shape__Len, geometry) |> 
+  mutate(rips_cap11pc = rips_cap11/poblacion)
+
+
+
+ggplot(rips2019) + 
+  geom_sf(aes(fill = rips_cap11pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu", limits = c(0, 2.7)) +
+  labs(fill = "2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/rips_cap11_pc2019.png", width = 10, height = 7)
+
+
+```
+
+
+
+######## HEALTH UTILIZATION
+
+```{r}
+utilizacion2009 <- df_hu |> 
+  filter(year == 2009) |> 
+  dplyr::select(COD_MPIO, utilizacion_cap9_pc, poblacion, MPIO_NOMBR, Shape__Are, Shape__Len, geometry ) 
+
+
+
+ggplot(utilizacion2009) + 
+  geom_sf(aes(fill = utilizacion_cap9_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu", labels = scales::comma, limits = c(0,62000)) +
+  labs(fill = "2009",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/utilizacion_cap9_pc2009.png", width = 10, height = 7)
+
+utilizacion2019 <- df_hu |> 
+  filter(year == 2019) |> 
+  dplyr::select(COD_MPIO, utilizacion_cap9_pc, poblacion, MPIO_NOMBR, Shape__Are, Shape__Len, geometry )
+
+
+
+ggplot(utilizacion2019) + 
+  geom_sf(aes(fill = utilizacion_cap9_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu", labels = scales::comma, limits = c(0,62000)) +
+  labs(fill = "2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/utilizacion_cap9_pc2019.png", width = 10, height = 7)
+
+```
+
+############# WATER TREATMENT PLANTS
+
+```{r}
+plantas2009 <- df_hu |> 
+  filter(year == 2009) |> 
+  dplyr::select(COD_MPIO, year, dtrat, tiene_trata_acu, MPIO_NOMBR, Shape__Are, Shape__Len, geometry)
+
+plantas2009$tiene_trata_acu <- factor(plantas2009$tiene_trata_acu, levels = c(0, 1), labels = c("No WTP", "WTP"))
+
+plantas2019 <- df_hu |> 
+  filter(year == 2019) |> 
+  dplyr::select(COD_MPIO, year, dtrat, tiene_trata_acu, MPIO_NOMBR, Shape__Are, Shape__Len, geometry)
+plantas2019$tiene_trata_acu <- factor(plantas2019$tiene_trata_acu, levels = c(0, 1), labels = c("No WTP", "WTP"))
+
+
+ggplot(plantas2009) + 
+  geom_sf(aes(fill = dtrat, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu", limits = c(0, 25), breaks = seq(0, 25, by = 5)) +
+  labs(fill = "2009",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/plantas_municipio2009.png", width = 10, height = 7)
+
+ggplot(plantas2019) + 
+  geom_sf(aes(fill = dtrat, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu", limits = c(0, 25), breaks = seq(0, 25, by = 5)) +
+  labs(fill = "2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/plantas_municipio2019.png", width = 10, height = 7)
+
+
+
+ggplot(plantas2009) + 
+  geom_sf(aes(fill = tiene_trata_acu, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_manual(values = c("#e2edf4", "#862d93")) +
+  labs(fill = "2009",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/Tieneplantas_municipio2009.png", width = 10, height = 7)
+
+ggplot(plantas2019) + 
+  geom_sf(aes(fill = tiene_trata_acu, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_manual(values = c("#e2edf4", "#862d93")) +
+  labs(fill = "2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis V4/Tieneplantas_municipio2019.png", width = 10, height = 7)
+
+
+```
+
+######## CONSULTATIONS, PROCEDURES, AND EMERGENCIES RIPS 
+
+```{r}
+
+rips <- df_hu |> 
+  group_by(COD_MPIO, MPIO_NOMBR, Shape__Are, Shape__Len, geometry ) |> 
+  summarise(consultas_tot = sum(consultas_tot, na.rm=TRUE), 
+            consultas_cap1 = sum(consultas_cap1, na.rm=TRUE), 
+            consultas_cap11 = sum(consultas_cap11, na.rm=TRUE), 
+            procedimientos_tot = sum(procedimientos_tot, na.rm = TRUE),
+            procedimientos_cap1 = sum(procedimientos_cap1, na.rm=TRUE), 
+            procedimientos_cap11 = sum(procedimientos_cap11, na.rm=TRUE),
+            urgencias_tot = sum(urgencias_tot, na.rm = TRUE),
+            urgencias_cap1 = sum(urgencias_cap1, na.rm=TRUE), 
+            urgencias_cap11 = sum(urgencias_cap11, na.rm=TRUE),
+            poblacion = sum(poblacion, na.rm = TRUE)) |> 
+  mutate(consultas_tot_pc = consultas_tot/poblacion*1000,
+         consultas_cap1_pc = consultas_cap1/poblacion*1000,
+         consultas_cap11_pc = consultas_cap11/poblacion*1000,
+         procedimientos_tot_pc = procedimientos_tot/poblacion*1000,
+         procedimientos_cap1_pc = procedimientos_cap1/poblacion*1000,
+         procedimientos_cap11_pc = procedimientos_cap11/poblacion*1000,
+         urgencias_tot_pc = urgencias_tot/poblacion*1000,
+         urgencias_cap1_pc = urgencias_cap1/poblacion*1000,
+         urgencias_cap11_pc = urgencias_cap11/poblacion*1000
+         )
+
+ggplot(rips) + 
+  geom_sf(aes(fill = consultas_tot_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/consultas_total_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = consultas_tot_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/consultas_total_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = consultas_cap1_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/consultas_cap1_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = consultas_cap11_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/consultas_cap11_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = procedimientos_tot_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/procedimientos_total_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = procedimientos_cap1_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/procedimientos_cap1_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = procedimientos_cap11_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/procedimientos_cap11_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = urgencias_tot_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/urgencias_total_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = urgencias_cap1_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/urgencias_cap1_pc_pormil.png", width = 10, height = 7)
+
+
+ggplot(rips) + 
+  geom_sf(aes(fill = urgencias_cap11_pc, geometry = geometry), color = "white", size = 0.05) +
+  scale_fill_distiller(direction = 1, palette = "BuPu") +
+  labs(fill = "2009 - 2019",  title = "") +
+  theme_void() +
+  theme(legend.position = c(0.94,.2),
+    legend.key.size = unit(0.8,"cm"),
+    legend.text = element_text(size = 13),
+    legend.title = element_text(size = 15))
+
+ggsave("C:/Users/edson/Downloads/Katherin EAFIT/TesisV2/Acueducto/Figures/Grafica tesis/urgencias_cap11_pc_pormil.png", width = 10, height = 7)
+
+
+
+```
+
+
+
